@@ -1,0 +1,15 @@
+.venv/
+docs/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+output/
+*.egg-info/
+dist/
+build/
+data/zap_logs/auth_headers.json
+data/zap_logs/**/*.prop
+**/live_auth.json
+
+tests/fixtures/

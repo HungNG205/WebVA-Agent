@@ -1,0 +1,4 @@
+b3fba92529f6ede9fcb8967be02326d2135d2c99ea07f34339d3a62e622810be  /home/hungbobo/zap_logs/juice/zap-unauth.json
+20548650f8424a6e325580bbab257551135a1608965d65c8834c5a466a0111cf  /home/hungbobo/zap_logs/juice/zap-auth.json
+f1b528ea959ac66908ed7a5105b1f212afd4f4d4b10dd329baa776d98bc7c10a  /home/hungbobo/zap_logs/dvwa/zap-unauth.json
+1c038fe62127fb12c43164a1528fc9c57dc4e4da81e3c86367d65362c1c240c8  /home/hungbobo/zap_logs/dvwa/zap-auth.json

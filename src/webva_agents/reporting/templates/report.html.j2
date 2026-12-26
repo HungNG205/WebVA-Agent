@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebVA-Agents Report — {{ report.summary.report_id }}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px auto; max-width: 1180px; color: #0f172a; background: #f8fafc; line-height: 1.5; }
+    h1, h2, h3 { color: #0f172a; }
+    .meta { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin-bottom: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
+    .kpi .num { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-right: 6px; }
+    .b-act { background: #fee2e2; color: #991b1b; }
+    .b-attend { background: #ffedd5; color: #9a3412; }
+    .b-tracks { background: #fef9c3; color: #854d0e; }
+    .b-track { background: #e0f2fe; color: #075985; }
+    .b-supp { background: #e2e8f0; color: #334155; }
+    .b-tp { background: #dcfce7; color: #166534; }
+    .b-unc { background: #fef3c7; color: #92400e; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; }
+    code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+    pre code { background: transparent; padding: 0; color: inherit; }
+    table { width: 100%; border-collapse: collapse; background: #ffffff; margin: 12px 0; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; font-size: 13.5px; }
+    th { background: #f1f5f9; }
+    .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    details { margin-top: 10px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; background: #f8fafc; }
+    summary { cursor: pointer; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>WebVA-Agents (UPCEV + RAG-1) — Báo cáo Đánh giá Lỗ hổng Ứng dụng Web</h1>
+
+  <div class="meta">
+    <strong>Mã báo cáo:</strong> <code>{{ report.summary.report_id }}</code> &nbsp;|&nbsp;
+    <strong>Run ID:</strong> <code>{{ report.summary.run_id or report.summary.report_id }}</code> &nbsp;|&nbsp;
+    <strong>Dự án:</strong> <code>{{ report.summary.project_id or 'Chưa gắn' }}</code> (v{{ report.summary.project_revision }}) &nbsp;|&nbsp;
+    <strong>Dataset:</strong> <code>{{ report.summary.dataset_id or 'N/A' }}</code> &nbsp;|&nbsp;
+    <strong>Trạng thái:</strong> <code>{{ report.summary.run_status }}</code><br />
+    <strong>Ứng dụng:</strong> {{ report.summary.asset_name }} (<code>{{ report.summary.target_base_url }}</code>) &nbsp;|&nbsp;
+    <strong>Cấu hình:</strong> <code>{{ report.summary.granularity_mode }}</code> / <code>{{ report.summary.prompt_strategy }}</code> &nbsp;|&nbsp;
+    <strong>LLM:</strong> <code>{{ report.summary.llm_model }}</code> &nbsp;|&nbsp;
+    <strong>SARIF Informational:</strong> {{ report.summary.informational_observations_count }} (nâng cấp Info có CWE: {{ report.summary.promoted_info_with_cwe_count }}) &nbsp;|&nbsp;
+    <strong>Wall-clock:</strong> {{ report.summary.duration_sec }}s
+    {% if report.summary.provenance %}<br />
+    <strong>Provenance:</strong> <code>v{{ report.summary.provenance.code_version }}</code>{% if report.summary.provenance.git_commit %} (<code>{{ report.summary.provenance.git_commit }}</code>){% endif %} |
+    <code>cfg={{ report.summary.provenance.config_sha256[:12] }}</code> |
+    <code>in={{ report.summary.provenance.input_sha256[:12] }}</code> |
+    <code>prompt={{ report.summary.provenance.prompt_sha256[:12] }}</code> |
+    {% if report.summary.provenance.advisor_prompt_sha256 %}<code>adv={{ report.summary.provenance.advisor_prompt_sha256[:12] }}</code> | {% endif %}
+    {% if report.summary.provenance.kb_version %}<code>{{ report.summary.provenance.kb_version }}</code> | {% endif %}
+    <code>resumed={{ report.summary.provenance.resumed_from_checkpoint }}</code>
+    {% endif %}
+    {% if report.summary.run_status_warnings %}<br />
+    <strong>Cảnh báo:</strong> {{ report.summary.run_status_warnings | join("; ") }}
+    {% endif %}
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div>Case bảo mật thẩm định</div><div class="num">{{ report.summary.total_verified_cases }}</div></div>
+    <div class="kpi"><div>Dương tính thật (TP · sau hậu kiểm)</div><div class="num" style="color:#b91c1c;">{{ report.summary.tp_count }} <small style="font-size:13px;color:#475569;">(LLM: {{ report.summary.telemetry.llm_tp_count }})</small></div></div>
+    <div class="kpi"><div>Cần rà soát (Uncertain)</div><div class="num" style="color:#b45309;">{{ report.summary.uncertain_count }} <small style="font-size:13px;color:#475569;">({{ (report.summary.telemetry.uncertain_rate * 100) | round(1) }}%)</small></div></div>
+    <div class="kpi"><div>Dương tính giả đã ẩn (FP · sau hậu kiểm)</div><div class="num" style="color:#047857;">{{ report.summary.fp_count }} <small style="font-size:13px;color:#475569;">(LLM: {{ report.summary.telemetry.llm_fp_count }})</small></div></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div>Coverage / Hậu kiểm đổi trạng thái</div><div class="num" style="font-size:17px;">{{ (report.summary.telemetry.coverage * 100) | round(1) }}% · {{ report.summary.telemetry.post_check_override_count }} ca đổi ({{ (report.summary.telemetry.post_check_override_rate * 100) | round(1) }}%)</div></div>
+    <div class="kpi"><div>Pha 5 CAPEC / RAG Coverage</div><div class="num" style="font-size:17px;">CAPEC {{ (report.summary.telemetry.advisor_capec_coverage * 100) | round(1) }}% · RAG {{ (report.summary.telemetry.advisor_rag_coverage * 100) | round(1) }}%</div><div style="font-size:12px;color:#475569;margin-top:4px;">RAG CWE khớp: {{ report.summary.telemetry.rag_cwe_aligned_cases }} · khác CWE: {{ report.summary.telemetry.rag_cwe_mismatch_cases }}</div></div>
+    <div class="kpi"><div>Quote Verified / Suy luận Độc lập / HTTP Hash</div><div class="num" style="font-size:17px;">{{ (report.summary.telemetry.evidence_quote_pass_rate * 100) | round(1) }}% · {{ report.summary.telemetry.independent_inference_count }} độc lập / {{ report.summary.telemetry.fingerprint_reused_count }} tái dùng · {{ report.summary.telemetry.unique_evidence_hash_count }} HTTP hash</div><div style="font-size:12px;color:#475569;margin-top:4px;">Lỗi kỹ thuật: {{ report.summary.telemetry.technical_error_count }} · Bỏ qua LLM: {{ report.summary.telemetry.skipped_llm_count }} · Lệch HTTP gốc/Replay: {{ report.summary.telemetry.evidence_discrepancy_count }} · Cắt &gt;16KB: {{ report.summary.telemetry.truncated_raw_response_count }}</div></div>
+    <div class="kpi"><div>WAF Kiểm định Tĩnh / Động</div><div class="num" style="font-size:17px;">Tĩnh: {{ report.summary.telemetry.waf_passed_count }}/{{ report.summary.telemetry.waf_applicable_count }} · Động: {% if report.summary.telemetry.waf_dynamic_tested_count > 0 %}{{ report.summary.telemetry.waf_dynamic_passed_count }}/{{ report.summary.telemetry.waf_dynamic_tested_count }}{% else %}Chưa chạy{% endif %}</div></div>
+  </div>
+
+  {% if report.summary.timing %}
+  <details>
+    <summary>Chi tiết thời gian từng pha (End-to-End {{ report.summary.timing.end_to_end_wall_sec }}s · LLM cộng dồn {{ report.summary.timing.total_llm_duration_sec }}s) & Trạng thái Pha 5</summary>
+    <table>
+      <thead><tr><th>Pha 1–2 (Replay)</th><th>Pha 3 (LLM Wall)</th><th>Pha 4 (Risk)</th><th>Pha 5 (Advisor Wall)</th><th>End-to-End Wall</th><th>Tổng LLM</th><th>Checkpoint</th></tr></thead>
+      <tbody><tr>
+        <td>{{ report.summary.timing.stage1_2_wall_sec }}s</td>
+        <td>{{ report.summary.timing.stage3_wall_sec }}s</td>
+        <td>{{ report.summary.timing.stage4_wall_sec }}s</td>
+        <td>{{ report.summary.timing.stage5_wall_sec }}s</td>
+        <td><strong>{{ report.summary.timing.end_to_end_wall_sec }}s</strong></td>
+        <td>{{ report.summary.timing.total_llm_duration_sec }}s</td>
+        <td><code>{{ report.summary.timing.resumed_from_checkpoint }}</code></td>
+      </tr></tbody>
+    </table>
+    <p><strong>Trạng thái sinh Pha 5 Advisor:</strong> <code>{{ report.summary.telemetry.advisor_status_breakdown }}</code> (đủ code+kiểm chứng: {{ report.summary.telemetry.advisor_complete_content_count }}, chỉ tóm tắt: {{ report.summary.telemetry.advisor_summary_only_count }}) &nbsp;|&nbsp; <strong>Nguồn vector CVSS:</strong> <code>{{ report.summary.telemetry.cvss_vector_source_breakdown }}</code></p>
+  </details>
+  {% endif %}
+
+  <h2>1. Danh sách Lỗ hổng Đã xác nhận (TP) & Cần rà soát (Uncertain)</h2>
+  {% for item in report.verified_tp_findings + report.uncertain_findings %}
+  <div class="card">
+    <h3>
+      [#{{ item.risk.priority_rank }}] {{ item.case.title }}
+      <code>{{ item.case.case_id }}</code>
+    </h3>
+    <div>
+      {% if item.risk.ssvc_decision == 'Act' %}<span class="badge b-act">SSVC: Act</span>
+      {% elif item.risk.ssvc_decision == 'Attend' %}<span class="badge b-attend">SSVC: Attend</span>
+      {% elif item.risk.ssvc_decision == 'Track*' %}<span class="badge b-tracks">SSVC: Track*</span>
+      {% else %}<span class="badge b-track">SSVC: {{ item.risk.ssvc_decision }}</span>{% endif %}
+      {% if item.verdict.final_verdict == 'TP' %}<span class="badge b-tp">Final: TP ({{ item.verdict.confidence }})</span>
+      {% else %}<span class="badge b-unc">Final: {{ item.verdict.final_verdict }} ({{ item.verdict.confidence }})</span>{% endif %}
+      <span class="badge b-supp">LLM: {{ item.verdict.llm_verdict }} ({{ item.verdict.original_confidence or 'Không rõ' }})</span>
+      {% if item.verdict.repair_verdict %}<span class="badge b-supp">Sau lượt sửa trích dẫn: {{ item.verdict.repair_verdict }} ({{ item.verdict.repair_confidence }})</span>{% endif %}
+      {% if item.verdict.skipped_llm %}<span class="badge b-supp">Bỏ qua LLM</span>{% elif item.verdict.has_technical_error %}<span class="badge b-act">Lỗi kỹ thuật</span>{% endif %}
+      {% if item.verdict.proof_class %}<span class="badge b-supp">UPCEV Class {{ item.verdict.proof_class }}</span>{% endif %}
+      <span class="badge b-supp">CVSS Env: {{ item.risk.cvss_env_score }} (Base {{ item.risk.cvss_base_score }})</span>
+      <span class="badge b-supp">{{ item.case.primary_cwe or 'No CWE' }}</span>
+      <span class="badge b-supp">{{ item.case.owasp_category or 'Unmapped' }}</span>
+      {% if item.case.evidence_hash %}<span class="badge b-supp">ev={{ item.case.evidence_hash[:8] }}</span>{% endif %}
+      {% if item.verdict.reused_from_case_id %}<span class="badge b-supp">Reused: {{ item.verdict.reused_from_case_id }}</span>{% endif %}
+    </div>
+
+    <p><strong>Endpoint:</strong> <code>{{ item.case.method }} {{ item.case.uri }}</code>
+    {% if item.case.param_name %} | <strong>Param:</strong> <code>{{ item.case.param_name }}</code>{% endif %}</p>
+
+    {% if item.verdict.evidence_quote %}
+    <p><strong>Bằng chứng trích dẫn (verified={{ item.verdict.evidence_quote_verified }}):</strong> <code>{{ item.verdict.evidence_quote }}</code></p>
+    {% endif %}
+
+    <p><strong>Phân tích:</strong> {{ item.verdict.reasoning }}</p>
+
+    {% if item.replay_diff %}
+    <details>
+      <summary>Đối chiếu HTTP Replay (R_atk vs R_base): {{ item.replay_diff.diff_summary }}</summary>
+      <p><code>status_delta={{ item.replay_diff.status_delta }}</code> | <code>length_delta={{ item.replay_diff.length_delta }}</code> | <code>raw_reflection={{ item.replay_diff.raw_reflection }}</code></p>
+      <div class="diff-grid">
+        <div>
+          <strong>R_atk (HTTP {{ item.replay_diff.attack_snapshot.status_code }})</strong>
+          <pre><code>{{ item.replay_diff.context_window_atk[:1200] }}</code></pre>
+        </div>
+        <div>
+          <strong>R_base (HTTP {{ item.replay_diff.baseline_snapshot.status_code }})</strong>
+          <pre><code>{{ item.replay_diff.context_window_base[:1200] }}</code></pre>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+
+    {% if item.risk.cvss_trace and item.risk.ssvc_trace %}
+    <details>
+      <summary>Chi tiết công thức CVSS v3.1 & CISA SSVC v2.0</summary>
+      <ul>
+        <li><strong>CVSS Base ({{ item.risk.cvss_trace.vector_source }}):</strong> <code>{{ item.risk.cvss_trace.base_vector }}</code> — {{ item.risk.cvss_trace.base_formula_summary }}</li>
+        <li><strong>CVSS Environmental:</strong> <code>{{ item.risk.cvss_trace.env_vector }}</code> — {{ item.risk.cvss_trace.env_formula_summary }}</li>
+        <li><strong>Hiệu chỉnh tài sản:</strong> {{ item.risk.cvss_trace.env_override_reasons | join("; ") }}</li>
+        <li><strong>CISA SSVC v2.0:</strong> <code>{{ item.risk.ssvc_trace.decision_rule }}</code> — {{ item.risk.ssvc_trace.exploitation_reason }}</li>
+      </ul>
+    </details>
+    {% endif %}
+
+    {% if item.remediation %}
+    <details open>
+      <summary>Làm giàu ngữ cảnh Hybrid RAG & Đề xuất khắc phục ({{ item.remediation.strategy }} · trạng thái: {{ item.remediation.generation_status or 'legacy' }} · nội dung: {{ item.remediation.content_completeness }}{% if item.remediation.fallback_used %} · FALLBACK{% endif %})</summary>
+      {% if item.remediation.fallback_reason %}<p><strong>Ghi chú trạng thái/dự phòng:</strong> <code>{{ item.remediation.fallback_reason }}</code></p>{% endif %}
+      <p>{{ item.remediation.summary }}</p>
+      {% if item.remediation.capec_ids %}<p><strong>CAPEC:</strong> {{ item.remediation.capec_ids | join(", ") }}</p>{% endif %}
+      {% if item.remediation.attack_techniques %}<p><strong>MITRE ATT&CK:</strong> {% for t in item.remediation.attack_techniques %}<code>{{ t.technique_id }}</code>{% if t.technique_name %} ({{ t.technique_name }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      {% if item.remediation.validated_citations %}<p><strong>Nguồn RAG Citations:</strong> {% for c in item.remediation.validated_citations %}<code>{{ c.chunk_id }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      {% if item.remediation.secure_code_or_config_snippet %}
+      <pre><code>{{ item.remediation.secure_code_or_config_snippet }}</code></pre>
+      {% endif %}
+      {% if item.remediation.verification_steps %}
+      <p><strong>Các bước kiểm chứng sau vá:</strong></p>
+      <ul>
+        {% for step in item.remediation.verification_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if item.remediation.waf_validation.applicable %}
+      <p><strong>Trạng thái WAF tách biệt:</strong>
+        <code>static={{ item.remediation.waf_validation.waf_static_status }}</code> ·
+        <code>dynamic={{ item.remediation.waf_validation.waf_dynamic_status }}</code> ·
+        <code>crs_fallback={{ item.remediation.waf_validation.crs_fallback_status }}</code> ·
+        <code>deploy={{ item.remediation.waf_validation.deployment_status }}</code>
+      </p>
+      <p><strong>ModSecurity WAF (Kiểm định tĩnh):</strong>
+        {% if item.remediation.waf_validation.syntax_valid and item.remediation.waf_validation.validated_secrule_text %}
+          Hợp lệ cú pháp tĩnh (ID <code>{{ item.remediation.waf_validation.allocated_rule_id }}</code>) — {{ item.remediation.waf_validation.deployment_warning }}
+        {% else %}
+          {% if item.remediation.waf_validation.syntax_valid %}Hợp lệ tĩnh, không đạt kiểm định động{% else %}Chưa đạt kiểm định tĩnh{% endif %} → Dự phòng OWASP CRS v4: <code>{{ item.remediation.waf_validation.fallback_crs_category }}</code>
+        {% endif %}
+      </p>
+      {% if item.remediation.waf_validation.dynamic_test and item.remediation.waf_validation.dynamic_test.tested %}
+      <p><strong>Kiểm định động WAF Sandbox:</strong> {{ 'Đạt' if item.remediation.waf_validation.dynamic_test.passed else 'Chưa đạt' }} (tấn công HTTP {{ item.remediation.waf_validation.dynamic_test.attack_status }}, bình thường HTTP {{ item.remediation.waf_validation.dynamic_test.benign_status }})</p>
+      {% else %}
+      <p><strong>Kiểm định động WAF Sandbox:</strong> <em>Chưa thực hiện trong phiên chạy này (hiệu quả chặn thực tế chưa được xác minh động).</em></p>
+      {% endif %}
+      <p><small>{{ item.remediation.waf_validation.validator_limitation_note }}</small></p>
+      {% if item.remediation.waf_validation.validated_secrule_text %}
+      <pre><code>{{ item.remediation.waf_validation.validated_secrule_text }}</code></pre>
+      {% endif %}
+      {% endif %}
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <h2>2. Phụ lục Dương tính giả đã ẩn (Suppressed FP — {{ report.suppressed_fp_findings | length }})</h2>
+  <table>
+    <thead>
+      <tr><th>Case ID</th><th>Tiêu đề</th><th>Lớp UPCEV</th><th>Endpoint</th><th>Tái sử dụng FP</th><th>Lý do loại trừ</th></tr>
+    </thead>
+    <tbody>
+      {% for item in report.suppressed_fp_findings %}
+      <tr>
+        <td><code>{{ item.case.case_id }}</code></td>
+        <td>{{ item.case.title }}</td>
+        <td><code>{{ item.verdict.proof_class or '-' }}</code></td>
+        <td><code>{{ item.case.method }} {{ item.case.normalized_path }}</code></td>
+        <td><code>{{ item.verdict.reused_from_case_id or '-' }}</code></td>
+        <td>{{ item.verdict.reasoning[:220] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>3. Thông tin bề mặt ứng dụng (Bộ lọc phạm vi Info không có CWE — tham chiếu SARIF 2.1.0, {{ report.informational_observations | length }})</h2>
+  {% if report.informational_observations %}
+  <table>
+    <thead>
+      <tr><th>Case ID</th><th>Nguồn / Rule</th><th>Tiêu đề</th><th>Endpoint</th></tr>
+    </thead>
+    <tbody>
+      {% for obs in report.informational_observations %}
+      <tr>
+        <td><code>{{ obs.case_id }}</code></td>
+        <td><code>{{ obs.source_tool }}:{{ obs.rule_id }}</code></td>
+        <td>{{ obs.title }}</td>
+        <td><code>{{ obs.method }} {{ obs.normalized_path }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Không có thông tin bề mặt ứng dụng nào được tách riêng.</p>
+  {% endif %}
+</body>
+</html>

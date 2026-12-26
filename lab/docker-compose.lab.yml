@@ -1,0 +1,57 @@
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    container_name: webva_juice_shop
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  dvwa:
+    image: vulnerables/web-dvwa:latest
+    container_name: webva_dvwa
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped
+
+  waf-sandbox:
+    image: owasp/modsecurity-crs:nginx
+    container_name: webva_waf_sandbox
+    profiles: ["waf"]
+    depends_on:
+      - juice-shop
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      BACKEND: "http://juice-shop:3000"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_RESP_BODY_ACCESS: "Off"
+      BLOCKING_PARANOIA: "1"
+      # Disable CRS blocking in sandbox so HTTP 418 triggers ONLY when WebVA-Agents' generated rule matches.
+      ANOMALY_INBOUND: "999999"
+      ANOMALY_OUTBOUND: "999999"
+    volumes:
+      - ./waf_sandbox/webva_json_processor.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-WEBVA-JSON.conf:ro
+      - ./waf_sandbox/generated_rule.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-WEBVA-GENERATED.conf:ro
+    restart: unless-stopped
+
+  waf-sandbox-dvwa:
+    image: owasp/modsecurity-crs:nginx
+    container_name: webva_waf_sandbox_dvwa
+    profiles: ["waf-dvwa"]
+    depends_on:
+      - dvwa
+    ports:
+      - "127.0.0.1:8089:8080"
+    environment:
+      BACKEND: "http://dvwa:80"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_RESP_BODY_ACCESS: "Off"
+      BLOCKING_PARANOIA: "1"
+      ANOMALY_INBOUND: "999999"
+      ANOMALY_OUTBOUND: "999999"
+    volumes:
+      - ./waf_sandbox/webva_json_processor.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-WEBVA-JSON.conf:ro
+      - ./waf_sandbox/generated_rule.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-WEBVA-GENERATED.conf:ro
+    restart: unless-stopped

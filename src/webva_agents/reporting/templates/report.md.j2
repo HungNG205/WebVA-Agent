@@ -1,0 +1,191 @@
+# Báo cáo Đánh giá Lỗ hổng Ứng dụng Web — WebVA-Agents (UPCEV + RAG-1)
+
+- **Mã báo cáo (`report_id`):** `{{ report.summary.report_id }}` | **Mã phiên chạy (`run_id`):** `{{ report.summary.run_id or report.summary.report_id }}`
+- **Dự án (`project_id` / `revision`):** `{{ report.summary.project_id or 'Chưa gắn' }}` (v`{{ report.summary.project_revision }}`) | **Bộ dữ liệu (`dataset_id`):** `{{ report.summary.dataset_id or 'N/A' }}` | **Trạng thái:** `{{ report.summary.run_status }}`
+- **Thời gian tạo:** {{ report.summary.generated_at }}
+- **Ứng dụng mục tiêu:** {{ report.summary.asset_name }} (`{{ report.summary.target_base_url }}`)
+- **Chế độ hạt / Chiến lược lời nhắc:** `{{ report.summary.granularity_mode }}` / `{{ report.summary.prompt_strategy }}`
+- **Mô hình LLM:** `{{ report.summary.llm_model }}`
+- **Nguồn log DAST:** {{ report.summary.scan_sources | join(", ") }}
+- **Thời gian thực thi tổng (Wall-clock):** {{ report.summary.duration_sec }} giây
+{% if report.summary.run_status_warnings %}
+- **Cảnh báo phiên chạy:** {{ report.summary.run_status_warnings | join("; ") }}
+{% endif %}
+{% if report.summary.provenance %}
+- **Truy vết phiên bản (`RunProvenance`):** `v{{ report.summary.provenance.code_version }}`{% if report.summary.provenance.git_commit %} (`{{ report.summary.provenance.git_commit }}`){% endif %} | `config_sha256={{ report.summary.provenance.config_sha256[:12] }}` | `input_sha256={{ report.summary.provenance.input_sha256[:12] }}` | `prompt_sha256={{ report.summary.provenance.prompt_sha256[:12] }}`{% if report.summary.provenance.advisor_prompt_sha256 %} | `advisor_prompt={{ report.summary.provenance.advisor_prompt_sha256[:12] }}`{% endif %}{% if report.summary.provenance.kb_version %} | `kb={{ report.summary.provenance.kb_version }}`{% endif %} | `resumed_from_checkpoint={{ report.summary.provenance.resumed_from_checkpoint }}`
+{% endif %}
+
+---
+
+## 1. Tóm tắt điều hành (Executive Summary) & Telemetry
+
+| Chỉ số | Giá trị |
+| :--- | ---: |
+| Số nhóm Alert/Template ban đầu | {{ report.summary.raw_alert_count }} |
+| Tổng số Case trải phẳng ban đầu | {{ report.summary.raw_case_count }} |
+| Loại ngoài phạm vi (`allowed_hosts`) | {{ report.summary.dropped_out_of_scope_count }} |
+| Loại đường dẫn phá phiên (`excluded_paths`) | {{ report.summary.dropped_excluded_path_count }} |
+| Tách quan sát bề mặt (`Info` không có CWE, tham chiếu `informational` SARIF 2.1.0) | {{ report.summary.informational_observations_count }} |
+| Nâng cấp cảnh báo ZAP `Informational` có CWE vào luồng thẩm định (`promoted_info_with_cwe`) | {{ report.summary.promoted_info_with_cwe_count }} |
+| **Tổng số Case bảo mật thẩm định** | **{{ report.summary.total_verified_cases }}** |
+| Dương tính thật (`TP`) | **{{ report.summary.tp_count }}** |
+| Cần kiểm tra thủ công (`Uncertain`) | **{{ report.summary.uncertain_count }}** |
+| Dương tính giả đã ẩn (`Suppressed FP`) | **{{ report.summary.fp_count }}** |
+
+### Chỉ số vận hành & Telemetry (UPCEV + RAG-1)
+
+| Thông số Telemetry | Giá trị |
+| :--- | ---: |
+| Tổng lượt gọi Ollama (`total_llm_calls`) | {{ report.summary.telemetry.total_llm_calls }} |
+| Tổng token đầu vào (`prompt_eval_count`) | {{ report.summary.telemetry.total_prompt_eval_count }} |
+| Tổng token sinh ra (`eval_count`) | {{ report.summary.telemetry.total_eval_count }} |
+| Tổng thời lượng suy luận (`total_duration_ms`) | {{ report.summary.telemetry.total_duration_ms }} ms |
+| Tỷ lệ vượt hậu kiểm `evidence_quote` | {{ (report.summary.telemetry.evidence_quote_pass_rate * 100) | round(1) }}% ({{ report.summary.telemetry.evidence_quote_pass_count }}/{{ report.summary.telemetry.evidence_quote_total_checked }} · Quote-Repair: {{ report.summary.telemetry.quote_repaired_count }}) |
+| Số ca hạ bảo thủ về `Uncertain` / Hiệu chuẩn độ tin cậy | Hạ Uncertain: {{ report.summary.telemetry.downgraded_to_uncertain_count }} · Hiệu chuẩn Confidence: {{ report.summary.telemetry.confidence_calibrated_count }} |
+| Số ca suy luận độc lập / Tái sử dụng `Response Fingerprint` | {{ report.summary.telemetry.independent_inference_count }} độc lập · {{ report.summary.telemetry.fingerprint_reused_count }} tái sử dụng (khác tiêu đề: {{ report.summary.telemetry.reuse_cross_title_count }}) |
+| Số bằng chứng HTTP phân biệt (`unique_evidence_hash`) / Bị cắt body (>16KB) | {{ report.summary.telemetry.unique_evidence_hash_count }} / {{ report.summary.telemetry.truncated_raw_response_count }} |
+| Nguồn vector CVSS v3.1 (ước lượng vs scanner) | `{{ report.summary.telemetry.cvss_vector_source_breakdown }}` |
+| Phán quyết LLM ban đầu (trước hậu kiểm) | TP={{ report.summary.telemetry.llm_tp_count }} / FP={{ report.summary.telemetry.llm_fp_count }} / Uncertain={{ report.summary.telemetry.llm_uncertain_count }} |
+| Phán quyết cuối (sau hậu kiểm) | TP={{ report.summary.tp_count }} / FP={{ report.summary.fp_count }} / Uncertain={{ report.summary.uncertain_count }} |
+| Tỷ lệ hậu kiểm đổi trạng thái | {{ (report.summary.telemetry.post_check_override_rate * 100) | round(2) }}% ({{ report.summary.telemetry.post_check_override_count }}/{{ report.summary.total_verified_cases }}) |
+| Lỗi kỹ thuật Pha 3 / Bỏ qua LLM (`--skip-llm`) | Lỗi kỹ thuật: {{ report.summary.telemetry.technical_error_count }} · Bỏ qua LLM: {{ report.summary.telemetry.skipped_llm_count }} |
+| Sai lệch mã HTTP gốc vs Replay (`evidence_discrepancy_count`) | {{ report.summary.telemetry.evidence_discrepancy_count }} |
+| Coverage / Uncertain Rate | {{ (report.summary.telemetry.coverage * 100) | round(2) }}% / {{ (report.summary.telemetry.uncertain_rate * 100) | round(2) }}% |
+| Độ phủ CAPEC / RAG Citations (Pha 5) | CAPEC {{ (report.summary.telemetry.advisor_capec_coverage * 100) | round(1) }}% ({{ report.summary.telemetry.advisor_capec_present_count }}/{{ report.summary.telemetry.advisor_total_count }}) · RAG {{ (report.summary.telemetry.advisor_rag_coverage * 100) | round(1) }}% ({{ report.summary.telemetry.advisor_rag_citations_present_count }}/{{ report.summary.telemetry.advisor_total_count }}) · Khớp CWE: {{ report.summary.telemetry.rag_cwe_aligned_cases }}, Khác CWE: {{ report.summary.telemetry.rag_cwe_mismatch_cases }} |
+| Phân bố trạng thái sinh Pha 5 Advisor | `{{ report.summary.telemetry.advisor_status_breakdown }}` (Đủ code+bước kiểm chứng: {{ report.summary.telemetry.advisor_complete_content_count }} · Chỉ có tóm tắt: {{ report.summary.telemetry.advisor_summary_only_count }}) |
+| WAF — Kiểm định tĩnh (Static Syntax) | {{ (report.summary.telemetry.waf_pass_rate * 100) | round(1) }}% ({{ report.summary.telemetry.waf_passed_count }}/{{ report.summary.telemetry.waf_applicable_count }}) |
+| WAF — Kiểm định động (Sandbox Runtime) | {% if report.summary.telemetry.waf_dynamic_tested_count > 0 %}{{ report.summary.telemetry.waf_dynamic_passed_count }}/{{ report.summary.telemetry.waf_dynamic_tested_count }} đạt{% else %}Chưa chạy kiểm định động trong phiên này{% endif %} |
+| Số lần retry JSON Schema | {{ report.summary.telemetry.schema_retry_count }} |
+{% if report.summary.timing %}
+
+### Phân tách thời gian từng giai đoạn (`StageTimingSummary`)
+
+| Giai đoạn | Thời lượng (giây) |
+| :--- | ---: |
+| Pha 1–2 (Ingestion + HTTP Replay) | {{ report.summary.timing.stage1_2_wall_sec }} |
+| Pha 3 (Thẩm định LLM — Wall-clock) | {{ report.summary.timing.stage3_wall_sec }} |
+| Pha 4 (CVSS v3.1 + CISA SSVC v2.0) | {{ report.summary.timing.stage4_wall_sec }} |
+| Pha 5 (Hybrid RAG + Advisor + WAF — Wall-clock) | {{ report.summary.timing.stage5_wall_sec }} |
+| **Tổng End-to-End (Wall-clock)** | **{{ report.summary.timing.end_to_end_wall_sec }}** |
+| Tổng thời lượng suy luận LLM cộng dồn | {{ report.summary.timing.total_llm_duration_sec }} (phiên hiện tại: {{ report.summary.timing.current_session_llm_duration_sec }}s · kế thừa checkpoint: {{ report.summary.timing.prior_checkpoint_llm_duration_sec }}s) |
+| Tiếp tục từ checkpoint | `{{ report.summary.timing.resumed_from_checkpoint }}` |
+{% endif %}
+
+### Phân bố quyết định CISA SSVC v2.0
+
+| Mức SSVC | Số lượng Case |
+| :--- | ---: |
+{% for k, v in report.summary.ssvc_distribution.items() -%}
+| `{{ k }}` | {{ v }} |
+{% endfor %}
+
+### Phân bố OWASP Top 10:2025 (các Case không bị ẩn)
+
+| Nhóm OWASP | Số lượng Case |
+| :--- | ---: |
+{% for k, v in report.summary.owasp_distribution.items() -%}
+| `{{ k }}` | {{ v }} |
+{% endfor %}
+
+---
+
+## 2. Chi tiết Lỗ hổng Đã xác nhận (`TP`) & Cần rà soát (`Uncertain`)
+
+{% for item in report.verified_tp_findings + report.uncertain_findings %}
+### [#{{ item.risk.priority_rank }}] {{ item.case.title }} (`{{ item.case.case_id }}`)
+{% if item.verdict.repair_verdict %}
+- Lượt sửa trích dẫn trả về {{ item.verdict.repair_verdict }} ({{ item.verdict.repair_confidence }}).
+{% endif %}
+
+- **Kết quả phân loại:** LLM=`{{ item.verdict.llm_verdict }}` → Sau hậu kiểm=`{{ item.verdict.final_verdict }}`{% if item.verdict.llm_verdict != item.verdict.final_verdict %} *(Hậu kiểm chuyển trạng thái)*{% endif %} (Lớp chứng minh UPCEV: `{{ item.verdict.proof_class or 'N/A' }}` | Độ tin cậy LLM gốc: `{{ item.verdict.original_confidence or 'Không rõ' }}` → Sau hậu kiểm: `{{ item.verdict.confidence }}` | `evidence_quote_verified={{ item.verdict.evidence_quote_verified }}`{% if item.verdict.skipped_llm %} | `SKIPPED_LLM`{% elif item.verdict.has_technical_error %} | `TECHNICAL_ERROR`{% endif %}{% if item.verdict.reused_from_case_id %} | Tái sử dụng từ `{{ item.verdict.reused_from_case_id }}`{% endif %})
+- **Định danh:** `{{ item.case.primary_cwe or 'N/A' }}` | OWASP: `{{ item.case.owasp_category or 'Unmapped' }}` | Nguồn: `{{ item.case.source_tool }}` (Rule `{{ item.case.rule_id }}`){% if item.case.evidence_hash %} | `evidence_hash={{ item.case.evidence_hash }}`{% endif %}
+- **Điểm cuối:** `{{ item.case.method }} {{ item.case.uri }}` {% if item.case.param_name %}(tham số `{{ item.case.param_name }}`){% endif %}
+- **Rủi ro:** CVSS v3.1 Base `{{ item.risk.cvss_base_score }}` → Environmental `{{ item.risk.cvss_env_score }}` | **SSVC:** `{{ item.risk.ssvc_decision }}`
+
+{% if item.replay_diff %}
+**Đối chiếu HTTP Replay (`R_atk` vs `R_base`):**
+- Tóm tắt: {{ item.replay_diff.diff_summary }}
+- `status_delta={{ item.replay_diff.status_delta }}` | `length_delta={{ item.replay_diff.length_delta }}` | `raw_reflection={{ item.replay_diff.raw_reflection }}`
+{% if item.replay_diff.sensitive_headers %}- Tiêu đề phản hồi: `{{ item.replay_diff.sensitive_headers }}`{% endif %}
+{% endif %}
+
+{% if item.verdict.evidence_quote %}
+**Trích dẫn bằng chứng (`evidence_quote`):**
+> `{{ item.verdict.evidence_quote }}`
+{% endif %}
+
+**Phân tích kỹ thuật & Làm giàu ngữ cảnh Hybrid RAG (Pha 5):**
+- Lập luận: {{ item.verdict.reasoning }}
+{% if item.verdict.capec_ids %}- CAPEC: {{ item.verdict.capec_ids | join(", ") }}{% endif %}
+{% if item.verdict.attack_techniques %}- MITRE ATT&CK: {% for t in item.verdict.attack_techniques %}`{{ t.technique_id }}` ({{ t.technique_name }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+{% if item.verdict.validated_citations %}- Trích dẫn KB: {% for c in item.verdict.validated_citations %}`{{ c.chunk_id }}`{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+
+{% if item.risk.cvss_trace and item.risk.ssvc_trace %}
+**Công thức tính toán & Dấu vết quyết định:**
+- CVSS Base (`{{ item.risk.cvss_trace.vector_source }}`): `{{ item.risk.cvss_trace.base_vector }}` → {{ item.risk.cvss_trace.base_formula_summary }}
+- CVSS Env: `{{ item.risk.cvss_trace.env_vector }}` → {{ item.risk.cvss_trace.env_formula_summary }}
+- Hiệu chỉnh bối cảnh: {{ item.risk.cvss_trace.env_override_reasons | join("; ") }}
+- SSVC v2.0: `{{ item.risk.ssvc_trace.decision_rule }}` ({{ item.risk.ssvc_trace.exploitation_reason }})
+{% endif %}
+
+{% if item.remediation %}
+**Đề xuất khắc phục (`{{ item.remediation.strategy }}` | Trạng thái sinh: `{{ item.remediation.generation_status or 'legacy' }}` | Độ đầy đủ nội dung: `{{ item.remediation.content_completeness }}`{% if item.remediation.fallback_used %} | `FALLBACK`{% endif %}):**
+{% if item.remediation.fallback_reason %}- Ghi chú trạng thái/dự phòng: `{{ item.remediation.fallback_reason }}`{% endif %}
+- {{ item.remediation.summary }}
+{% if item.remediation.secure_code_or_config_snippet %}
+```
+{{ item.remediation.secure_code_or_config_snippet }}
+```
+{% endif %}
+{% if item.remediation.verification_steps %}
+**Các bước kiểm chứng sau vá:**
+{% for step in item.remediation.verification_steps -%}
+- {{ step }}
+{% endfor %}
+{% endif %}
+{% if item.remediation.waf_validation.applicable %}
+**Luật vá ảo ModSecurity WAF:**
+- Trạng thái tách biệt: `waf_static={{ item.remediation.waf_validation.waf_static_status }}` | `waf_dynamic={{ item.remediation.waf_validation.waf_dynamic_status }}` | `crs_fallback={{ item.remediation.waf_validation.crs_fallback_status }}` | `deployment={{ item.remediation.waf_validation.deployment_status }}`
+{% if item.remediation.waf_validation.syntax_valid and item.remediation.waf_validation.validated_secrule_text %}
+- Kiểm định tĩnh (Static): Hợp lệ (ID `{{ item.remediation.waf_validation.allocated_rule_id }}`) — {{ item.remediation.waf_validation.deployment_warning }}
+{% if item.remediation.waf_validation.dynamic_test and item.remediation.waf_validation.dynamic_test.tested %}- Kiểm định động (Sandbox Runtime): {{ 'Đạt' if item.remediation.waf_validation.dynamic_test.passed else 'Chưa đạt' }} (tấn công HTTP {{ item.remediation.waf_validation.dynamic_test.attack_status }}, bình thường HTTP {{ item.remediation.waf_validation.dynamic_test.benign_status }}){% else %}- Kiểm định động (Sandbox Runtime): Chưa thực hiện trong phiên chạy này (hiệu quả chặn thực tế chưa được xác minh động).{% endif %}
+- Giới hạn kiểm chứng tĩnh: {{ item.remediation.waf_validation.validator_limitation_note }}
+```apache
+{{ item.remediation.waf_validation.validated_secrule_text }}
+```
+{% else %}
+- Kiểm định tĩnh: `{{ 'ĐẠT' if item.remediation.waf_validation.syntax_valid else 'CHƯA ĐẠT' }}` · Kiểm định động: `{{ item.remediation.waf_validation.waf_dynamic_status }}` → Dự phòng OWASP CRS v4: `{{ item.remediation.waf_validation.fallback_crs_category }}` (Ghi chú: {{ item.remediation.waf_validation.validation_errors | join("; ") }})
+{% endif %}
+{% endif %}
+{% endif %}
+
+---
+{% endfor %}
+
+## 3. Phụ lục Dương tính giả đã ẩn (`Suppressed FP` — {{ report.suppressed_fp_findings | length }} Case)
+
+{% if report.suppressed_fp_findings %}
+| Case ID | Tiêu đề | Lớp UPCEV | Điểm cuối | Tái sử dụng FP | Lý do loại trừ |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+{% for item in report.suppressed_fp_findings -%}
+| `{{ item.case.case_id }}` | {{ item.case.title | replace("|", "\\|") }} | `{{ item.verdict.proof_class or '-' }}` | `{{ item.case.method }} {{ item.case.normalized_path }}` | `{{ item.verdict.reused_from_case_id or '-' }}` | {{ item.verdict.reasoning[:180] | replace("\n", " ") | replace("|", "\\|") }} |
+{% endfor %}
+{% else %}
+Không có Case dương tính giả nào bị ẩn.
+{% endif %}
+
+---
+
+## 4. Thông tin bề mặt ứng dụng (`Informational Observations` — {{ report.informational_observations | length }} mục)
+
+{% if report.informational_observations %}
+Các cảnh báo mức `Info` không mang mã điểm yếu `CWE` được bộ lọc phạm vi trước thẩm định tách riêng (tham chiếu khái niệm `kind: "informational"` của OASIS SARIF 2.1.0) để tránh làm sai lệch chỉ số thẩm định lỗ hổng `FRR/TPR`:
+
+| Case ID | Nguồn / Rule | Tiêu đề | Điểm cuối |
+| :--- | :--- | :--- | :--- |
+{% for obs in report.informational_observations -%}
+| `{{ obs.case_id }}` | `{{ obs.source_tool }}:{{ obs.rule_id }}` | {{ obs.title | replace("|", "\\|") }} | `{{ obs.method }} {{ obs.normalized_path }}` |
+{% endfor %}
+{% else %}
+Không có thông tin bề mặt ứng dụng nào được tách riêng.
+{% endif %}

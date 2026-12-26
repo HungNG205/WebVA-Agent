@@ -1,0 +1,85 @@
+# Hồ sơ tài sản & cấu hình chuẩn: OWASP Juice Shop (Local Lab)
+# Dùng với bộ log traditional-json-plus tại data/zap_logs/juice/
+
+target:
+  target_base_url: "http://127.0.0.1:3000"
+  allowed_hosts:
+    - "127.0.0.1:3000"
+    - "localhost:3000"
+  excluded_paths:
+    - "/logout"
+    - "/signout"
+    - "/logoff"
+    - "/api/logout"
+  auth_headers: {}
+  cookies: {}
+
+asset_profile:
+  asset_name: "OWASP Juice Shop (Local Lab)"
+  exposure: "internet_facing"
+  environment_tier: "production"
+  security_requirements:
+    CR: "H"
+    IR: "H"
+    AR: "M"
+  mission_wellbeing: "High"
+  waf_enabled: false
+  waf_mode: null
+  tech_stack:
+    language: "js"
+    framework: "Express / Sequelize"
+    database: "SQLite"
+    runtime: "Node.js"
+    web_server: "Nginx"
+
+replay:
+  enabled: true
+  selective_passive_replay: true
+  timeout_seconds: 25.0
+  baseline_value: "webva_benign_probe_12345"
+  allow_redirects: false
+  cache_path: "output/juice_plus/replay_cache.json"
+  window_radius_chars: 450
+  max_cleaned_body_chars: 3500
+  timing_threshold_ms: 3000.0
+  timing_max_base_ms: 1500.0
+  timing_confirm_repeats: 2
+
+ollama:
+  base_url: "http://127.0.0.1:11434"
+  model: "qwen3:8b"
+  embedding_model: "qwen3-embedding:0.6b"
+  think: true
+  temperature: 0.0
+  seed: 42
+  num_ctx: 6144
+  num_thread: null
+  concurrency: 2
+  verifier_max_output_tokens: 2048
+  advisor_max_output_tokens: 2048
+  verifier_repeat_penalty: null
+  advisor_repeat_penalty: null
+  timeout_seconds: 240
+  max_schema_retries: 1
+  max_network_retries: 2
+
+rag:
+  index_dir: "data/knowledge_base/index"
+  alpha: 0.6
+  raw_cos_min: 0.38
+  raw_bm25_min: 1.5
+  min_retrieval_score: 0.45
+  candidate_pool_size: 20
+  remediation_top_k: 4
+  lang_boost: 0.12
+
+remediation:
+  waf_default_safe_mode: true
+  waf_rule_id_start: 100001
+  waf_rule_id_end: 199999
+  max_waf_retries: 1
+  waf_dynamic_verification: false
+  waf_sandbox_url: "http://127.0.0.1:8088"
+  waf_sandbox_rules_path: "lab/waf_sandbox/generated_rule.conf"
+  waf_sandbox_container: "webva_waf_sandbox"
+  waf_sandbox_block_status: 418
